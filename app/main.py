@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Query, status
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, select, text
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -28,6 +28,16 @@ app = FastAPI(
 def health() -> dict[str, str]:
     """Return process health; this does not assert database or integration health."""
     return {"status": "ok", "service": settings.app_name}
+
+
+@app.get("/ready", tags=["health"])
+def readiness(db: Session = Depends(get_db)) -> dict[str, str]:
+    """Check whether the API can reach its configured database."""
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {"status": "ready", "database": "connected"}
 
 
 @app.get("/", tags=["root"])
@@ -118,7 +128,7 @@ def update_incident(
     if incident is None:
         raise HTTPException(status_code=404, detail="Incident not found")
 
-    changes = payload.model_dump(exclude_unset=True)
+    changes = payload.model_dump(exclude_unset=True, exclude_none=True)
     if not changes:
         raise HTTPException(status_code=422, detail="At least one field must be provided")
 
