@@ -40,6 +40,26 @@ def test_create_and_get_incident() -> None:
     assert get_response.json()["id"] == incident["id"]
 
 
+def test_list_incidents_returns_created_incident() -> None:
+    payload = {
+        "source": "prometheus",
+        "title": "High memory utilization",
+        "description": "Memory utilization exceeded 85% on the application server.",
+        "severity": "medium",
+        "service": "inventory-service",
+    }
+
+    create_response = client.post("/incidents", json=payload)
+    assert create_response.status_code == 201
+    incident_id = create_response.json()["id"]
+
+    list_response = client.get("/incidents")
+    assert list_response.status_code == 200
+
+    listed_ids = [incident["id"] for incident in list_response.json()]
+    assert incident_id in listed_ids
+
+
 def test_get_unknown_incident_returns_404() -> None:
     response = client.get("/incidents/00000000-0000-0000-0000-000000000001")
     assert response.status_code == 404
