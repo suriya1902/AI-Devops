@@ -50,6 +50,20 @@ async def create_incident(payload: IncidentCreate) -> IncidentResponse:
 
 
 @app.get(
+    "/incidents",
+    response_model=list[IncidentResponse],
+    tags=["incidents"],
+)
+async def list_incidents() -> list[IncidentResponse]:
+    """Return all incidents, newest first."""
+    return sorted(
+        incidents.values(),
+        key=lambda incident: incident.created_at,
+        reverse=True,
+    )
+
+
+@app.get(
     "/incidents/{incident_id}",
     response_model=IncidentResponse,
     tags=["incidents"],
