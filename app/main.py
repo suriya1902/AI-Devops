@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Query, status
@@ -56,7 +56,7 @@ def create_incident(
     payload: IncidentCreate,
     db: Session = Depends(get_db),
 ) -> Incident:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     incident = Incident(
         id=uuid4(),
         source=payload.source,
@@ -135,7 +135,7 @@ def update_incident(
 
     for field, value in changes.items():
         setattr(incident, field, value)
-    incident.updated_at = datetime.now(timezone.utc)
+    incident.updated_at = datetime.now(UTC)
     db.commit()
     db.refresh(incident)
     return incident
