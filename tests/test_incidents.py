@@ -74,3 +74,17 @@ def test_update_rejects_empty_payload(client):
 def test_create_rejects_invalid_severity(client):
     response = client.post("/incidents", json=create_payload(severity="urgent"))
     assert response.status_code == 422
+
+
+def test_get_unknown_incident_returns_404(client):
+    response = client.get("/incidents/00000000-0000-0000-0000-000000000001")
+    assert response.status_code == 404
+
+
+def test_update_rejects_invalid_status(client):
+    created = client.post("/incidents", json=create_payload())
+    response = client.patch(
+        f"/incidents/{created.json()['id']}",
+        json={"status": "waiting"},
+    )
+    assert response.status_code == 422
