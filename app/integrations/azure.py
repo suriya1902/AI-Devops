@@ -20,14 +20,22 @@ def collect_azure_inventory(
         instance_view = getattr(vm, "instance_view", None)
         statuses = getattr(instance_view, "statuses", None) or []
         power_state = next(
-            (item.code.split("/", 1)[-1] for item in statuses if item.code.startswith("PowerState/")),
+            (
+                item.code.split("/", 1)[-1]
+                for item in statuses
+                if item.code.startswith("PowerState/")
+            ),
             "unknown",
         )
         results.append(
             resource(
                 "azure", "virtual_machine", vm.id, vm.name, power_state,
                 region=getattr(vm, "location", None),
-                metadata={"vm_size": getattr(getattr(vm, "hardware_profile", None), "vm_size", None)},
+                metadata={
+                    "vm_size": getattr(
+                        getattr(vm, "hardware_profile", None), "vm_size", None
+                    )
+                },
             )
         )
     clusters = (
@@ -39,7 +47,9 @@ def collect_azure_inventory(
         results.append(
             resource(
                 "azure", "aks_cluster", cluster.id, cluster.name,
-                getattr(cluster.provisioning_state, "value", cluster.provisioning_state) or "unknown",
+                getattr(
+                    cluster.provisioning_state, "value", cluster.provisioning_state
+                ) or "unknown",
                 region=getattr(cluster, "location", None),
                 metadata={"kubernetes_version": getattr(cluster, "kubernetes_version", None)},
             )
