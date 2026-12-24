@@ -14,7 +14,13 @@ def collect_swarm_inventory(
     http = client or httpx.Client(verify=True)
     try:
         results: list[InfrastructureResource] = []
-        for item in get_json(http, base_url, "/nodes", token).get("items", []):
+        nodes = get_json(http, base_url, "/nodes", token)
+        services = get_json(http, base_url, "/services", token)
+        tasks = get_json(http, base_url, "/tasks", token)
+        if not all(isinstance(items, list) for items in (nodes, services, tasks)):
+            raise ValueError("Docker API returned an unexpected inventory shape")
+
+        for item in nodes:
             spec, status = item.get("Spec", {}), item.get("Status", {})
             results.append(
                 resource(
@@ -24,21 +30,19 @@ def collect_swarm_inventory(
                     metadata={"availability": spec.get("Availability"), "role": spec.get("Role")},
                 )
             )
-        for item in get_json(http, base_url, "/services", token).get("items", []):
+        for item in services:
             spec, status = item.get("Spec", {}), item.get("ServiceStatus", {})
+            desired = spec.get("Mode", {}).get("Replicated", {}).get("Replicas", 1)
+            running = status.get("RunningTasks", 0)
             results.append(
                 resource(
                     "docker_swarm", "service", item.get("ID", "unknown"),
                     spec.get("Name", item.get("ID", "unknown")),
-                    "healthy" if status.get("RunningTasks", 0) >=
-                    spec.get("Mode", {}).get("Replicated", {}).get("Replicas", 1) else "degraded",
-                    metadata={
-                        "running_tasks": status.get("RunningTasks", 0),
-                        "desired_tasks": spec.get("Mode", {}).get("Replicated", {}).get("Replicas", 1),
-                    },
+                    "healthy" if running >= desired else "degraded",
+                    metadata={"running_tasks": running, "desired_tasks": desired},
                 )
             )
-        for item in get_json(http, base_url, "/tasks", token).get("items", []):
+        for item in tasks:
             results.append(
                 resource(
                     "docker_swarm", "task", item.get("ID", "unknown"),
