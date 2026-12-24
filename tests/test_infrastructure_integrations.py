@@ -1,3 +1,4 @@
+from datetime import datetime
 from types import SimpleNamespace
 
 import httpx
@@ -130,7 +131,7 @@ def test_inventory_schema_is_provider_neutral():
         "ap-south-1",
     )
     inventory = InfrastructureInventory(
-        provider="aws", resources=item, count=len(item), observed_at=__import__("datetime").datetime.now()
+        provider="aws", resources=item, count=len(item), observed_at=datetime.now()
     )
     assert inventory.count == 0
     assert {entry["provider"] for entry in PROVIDER_CATALOG} == {
