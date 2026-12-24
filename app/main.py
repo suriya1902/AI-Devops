@@ -3,11 +3,22 @@ from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from sqlalchemy import Select, func, select, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.dependencies import get_current_user, require_roles
+from app.models.audit_log import AuditLog
 from app.models.incident import Incident
+from app.models.tenant import Tenant
+from app.models.user import User
+from app.schemas.audit import AuditLogResponse
+from app.schemas.auth import (
+    LoginRequest,
+    RegistrationRequest,
+    TokenResponse,
+    UserResponse,
+)
 from app.schemas.incident import (
     IncidentCreate,
     IncidentListResponse,
@@ -16,12 +27,14 @@ from app.schemas.incident import (
     IncidentUpdate,
     Severity,
 )
+from app.security import create_access_token, hash_password, verify_password
+from app.services.audit import record_audit_event
 from app.settings import settings
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.3.0",
-    description="Safe-by-default API foundation for the AIOps platform.",
+    version="0.4.0",
+    description="Tenant-aware AIOps incident management API.",
 )
 
 
@@ -47,6 +60,74 @@ def root() -> dict[str, str]:
 
 
 @app.post(
+    "/auth/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["authentication"],
+)
+def register_tenant_admin(
+    payload: RegistrationRequest,
+    db: Session = Depends(get_db),
+) -> User:
+    """Create a tenant and its first administrator when controlled signup is enabled."""
+    if not settings.allow_registration:
+        raise HTTPException(status_code=403, detail="Tenant registration is disabled")
+    email = payload.email.strip().lower()
+    if db.scalar(select(User.id).where(User.email == email)) is not None:
+        raise HTTPException(status_code=409, detail="Email is already registered")
+
+    now = datetime.now(UTC)
+    tenant = Tenant(id=uuid4(), name=payload.tenant_name.strip(), created_at=now)
+    user = User(
+        id=uuid4(),
+        tenant_id=tenant.id,
+        email=email,
+        password_hash=hash_password(payload.password),
+        role="admin",
+        is_active=True,
+        created_at=now,
+    )
+    db.add_all([tenant, user])
+    record_audit_event(
+        db,
+        user,
+        "tenant.registered",
+        "tenant",
+        str(tenant.id),
+        {"tenant_name": tenant.name},
+    )
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Email is already registered") from exc
+    db.refresh(user)
+    return user
+
+
+@app.post("/auth/token", response_model=TokenResponse, tags=["authentication"])
+def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
+    email = payload.email.strip().lower()
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    token = create_access_token(user.id, user.tenant_id, user.role)
+    return TokenResponse(
+        access_token=token,
+        expires_in=settings.access_token_expire_minutes * 60,
+    )
+
+
+@app.get("/auth/me", response_model=UserResponse, tags=["authentication"])
+def who_am_i(user: User = Depends(get_current_user)) -> User:
+    return user
+
+
+@app.post(
     "/incidents",
     response_model=IncidentResponse,
     status_code=status.HTTP_201_CREATED,
@@ -55,10 +136,12 @@ def root() -> dict[str, str]:
 def create_incident(
     payload: IncidentCreate,
     db: Session = Depends(get_db),
+    user: User = Depends(require_roles("admin", "operator")),
 ) -> Incident:
     now = datetime.now(UTC)
     incident = Incident(
         id=uuid4(),
+        tenant_id=user.tenant_id,
         source=payload.source,
         title=payload.title,
         description=payload.description,
@@ -69,6 +152,10 @@ def create_incident(
         updated_at=now,
     )
     db.add(incident)
+    record_audit_event(
+        db, user, "incident.created", "incident", str(incident.id),
+        {"severity": incident.severity, "service": incident.service},
+    )
     db.commit()
     db.refresh(incident)
     return incident
@@ -82,8 +169,9 @@ def list_incidents(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> IncidentListResponse:
-    filters = []
+    filters = [Incident.tenant_id == user.tenant_id]
     if severity is not None:
         filters.append(Incident.severity == severity)
     if incident_status is not None:
@@ -108,8 +196,17 @@ def list_incidents(
     response_model=IncidentResponse,
     tags=["incidents"],
 )
-def get_incident(incident_id: UUID, db: Session = Depends(get_db)) -> Incident:
-    incident = db.get(Incident, incident_id)
+def get_incident(
+    incident_id: UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Incident:
+    incident = db.scalar(
+        select(Incident).where(
+            Incident.id == incident_id,
+            Incident.tenant_id == user.tenant_id,
+        )
+    )
     if incident is None:
         raise HTTPException(status_code=404, detail="Incident not found")
     return incident
@@ -124,8 +221,14 @@ def update_incident(
     incident_id: UUID,
     payload: IncidentUpdate,
     db: Session = Depends(get_db),
+    user: User = Depends(require_roles("admin", "operator")),
 ) -> Incident:
-    incident = db.get(Incident, incident_id)
+    incident = db.scalar(
+        select(Incident).where(
+            Incident.id == incident_id,
+            Incident.tenant_id == user.tenant_id,
+        )
+    )
     if incident is None:
         raise HTTPException(status_code=404, detail="Incident not found")
 
@@ -136,6 +239,27 @@ def update_incident(
     for field, value in changes.items():
         setattr(incident, field, value)
     incident.updated_at = datetime.now(UTC)
+    record_audit_event(
+        db, user, "incident.updated", "incident", str(incident.id),
+        {"changed_fields": sorted(changes)},
+    )
     db.commit()
     db.refresh(incident)
     return incident
+
+
+@app.get("/audit-logs", response_model=list[AuditLogResponse], tags=["audit"])
+def list_audit_logs(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("admin", "operator")),
+) -> list[AuditLog]:
+    query: Select[tuple[AuditLog]] = (
+        select(AuditLog)
+        .where(AuditLog.tenant_id == user.tenant_id)
+        .order_by(AuditLog.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(query).all())
