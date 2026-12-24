@@ -12,6 +12,7 @@ The current service includes:
 - Tenant-scoped audit events for tenant registration, user creation, and incident changes.
 - Prometheus-format HTTP request count and latency metrics with bounded route labels.
 - Authenticated Loki log queries with a server-generated tenant_id selector.
+- Provider-neutral telemetry schema and read-only Kubernetes, Docker Swarm, AWS, and Azure inventory adapters.
 - Incident filters, bounded pagination, and readiness/liveness endpoints.
 
 ## Identity and authorization
@@ -28,6 +29,10 @@ Registration is disabled by default. A controlled bootstrap process can temporar
 ## Observability
 
 The API instruments HTTP request volume and latency and exposes Prometheus text format at an authenticated endpoint. Loki queries are read-only and always include the tenant ID taken from the authenticated database user. Loki streams must carry a tenant_id label matching that UUID. Backend network and authorization controls are still required; labels alone are not a security boundary.
+
+## Infrastructure adapters
+
+The adapter library normalizes inventory from Kubernetes nodes/pods/deployments, Docker Swarm nodes/services/tasks, AWS EC2/RDS, and Azure VMs/AKS into a common resource schema. Provider clients are injected by the caller. An authenticated provider catalog describes supported capabilities, but no customer connection is configured and no API-driven collection is exposed yet. Per-tenant encrypted connection management and secret-manager integration must be implemented before collection can be enabled through the control plane.
 
 ## Target design
 
