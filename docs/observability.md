@@ -22,7 +22,7 @@ Loki streams must attach a tenant_id label that exactly matches the tenant UUID 
 
 ## Configuration
 
-Set PROMETHEUS_URL and LOKI_URL to the internal service URLs. Defaults target local Compose service names. The current API only exports its own application metrics and queries Loki logs; it does not yet proxy arbitrary Prometheus queries or configure collectors automatically.
+Set LOKI_URL to the internal Loki service URL. The API exports its own application metrics for Prometheus to scrape; PROMETHEUS_URL is not currently used because the API does not proxy Prometheus queries. The current API does not configure collectors automatically.
 
 ## Security and operational notes
 
