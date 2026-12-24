@@ -24,7 +24,10 @@ def collect_kubernetes_inventory(
         for item in nodes.get("items", []):
             status = item.get("status", {})
             conditions = status.get("conditions", [])
-            ready = next((c.get("status") for c in conditions if c.get("type") == "Ready"), "Unknown")
+            ready = next(
+                (c.get("status") for c in conditions if c.get("type") == "Ready"),
+                "Unknown",
+            )
             meta = item.get("metadata", {})
             results.append(
                 resource(
