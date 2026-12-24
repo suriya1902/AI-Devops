@@ -12,10 +12,12 @@ A Kubernetes-first AIOps platform for investigating infrastructure incidents acr
 - Tenant-scoped audit records for tenant registration, user creation, and incident changes.
 - Prometheus-format application metrics with bounded-cardinality route labels.
 - Authenticated, tenant-scoped read-only Loki log queries.
+- Read-only Kubernetes, Docker Swarm, AWS EC2/RDS, and Azure VM/AKS inventory adapters.
+- Provider-neutral infrastructure telemetry schema and authenticated provider capability catalog.
 - Automated API tests using an isolated SQLite database.
 - Docker Compose development stack with PostgreSQL and optional Ollama.
 
-The platform does not yet query cloud infrastructure, analyze telemetry with AI, or execute remediation. Cloud integrations are planned and will remain read-only by default.
+Infrastructure adapter libraries are implemented and tested with mocked providers. They are not yet connected to customer environments or exposed as credential-taking collection endpoints. AI telemetry analysis and remediation are not implemented.
 
 ## Quick start: Docker Compose
 
@@ -76,9 +78,9 @@ Tenant admins can create tenant-local operator or viewer users using POST /users
 - GET /audit-logs — view tenant-scoped audit events (admin/operator).
 - POST /users, GET /users — tenant user management (admin only).
 - GET /observability/metrics — Prometheus text metrics (admin/operator).
-- GET /observability/logs — read-only Loki logs filtered by tenant_id and service (admin/operator).
+- GET /observability/logs — read-only Loki logs filtered by tenant_id and service (admin/operator).\n- GET /integrations/providers — supported read-only adapter capabilities (admin/operator).
 
-See docs/observability.md for Loki label requirements and Prometheus scraping guidance.
+See docs/observability.md for Loki label requirements and Prometheus scraping guidance. See docs/infrastructure-integrations.md for adapter usage, least-privilege access, and tenant connection requirements.
 
 ## Security limitations
 
