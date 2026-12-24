@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.integrations.catalog import PROVIDER_CATALOG
 from app.dependencies import get_current_user, require_roles
 from app.models.audit_log import AuditLog
 from app.models.incident import Incident
@@ -111,6 +112,15 @@ def application_logs(
             status_code=502, detail="Log backend returned an invalid response"
         ) from exc
     return {"items": logs, "count": len(logs)}
+
+
+@app.get("/integrations/providers", tags=["integrations"])
+def integration_providers(
+    user: User = Depends(require_roles("admin", "operator")),
+) -> dict:
+    """List supported adapter capabilities without exposing connection credentials."""
+    del user
+    return {"providers": PROVIDER_CATALOG}
 
 
 @app.get("/", tags=["root"])
