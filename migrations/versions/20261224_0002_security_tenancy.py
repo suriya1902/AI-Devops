@@ -1,14 +1,15 @@
 """add tenants, users, audit logs, and incident tenant ownership"""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
+from uuid import UUID
 
 revision = "20261224_0002"
 down_revision = "20261223_0001"
 branch_labels = None
 depends_on = None
 
-LEGACY_TENANT_ID = "00000000-0000-0000-0000-000000000001"
+LEGACY_TENANT_ID = UUID("00000000-0000-0000-0000-000000000001")
 
 
 def upgrade() -> None:
