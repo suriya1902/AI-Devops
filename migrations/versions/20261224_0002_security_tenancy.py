@@ -1,8 +1,9 @@
 """add tenants, users, audit logs, and incident tenant ownership"""
 
+from uuid import UUID
+
 import sqlalchemy as sa
 from alembic import op
-from uuid import UUID
 
 revision = "20261224_0002"
 down_revision = "20261223_0001"
