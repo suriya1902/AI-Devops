@@ -6,7 +6,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.main import app
-from app.models import Incident  # noqa: F401
+from app.models import AuditLog, Incident, Tenant, User  # noqa: F401
+from app.settings import settings
 
 test_engine = create_engine(
     "sqlite://",
@@ -17,8 +18,9 @@ TestingSessionLocal = sessionmaker(bind=test_engine, autoflush=False, expire_on_
 
 
 @pytest.fixture()
-def client():
+def client(monkeypatch):
     Base.metadata.create_all(bind=test_engine)
+    monkeypatch.setattr(settings, "allow_registration", True)
 
     def override_get_db():
         db = TestingSessionLocal()
@@ -29,6 +31,23 @@ def client():
 
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:
+        registration = test_client.post(
+            "/auth/register",
+            json={
+                "tenant_name": "Primary Test Tenant",
+                "email": "admin@example.test",
+                "password": "StrongPassword123!",
+            },
+        )
+        assert registration.status_code == 201
+        token_response = test_client.post(
+            "/auth/token",
+            json={"email": "admin@example.test", "password": "StrongPassword123!"},
+        )
+        assert token_response.status_code == 200
+        test_client.headers.update(
+            {"Authorization": f"Bearer {token_response.json()['access_token']}"}
+        )
         yield test_client
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=test_engine)
