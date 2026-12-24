@@ -1,7 +1,10 @@
+import time
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi.responses import Response
 from sqlalchemy import Select, func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -12,6 +15,11 @@ from app.models.audit_log import AuditLog
 from app.models.incident import Incident
 from app.models.tenant import Tenant
 from app.models.user import User
+from app.observability_metrics import (
+    HTTP_REQUEST_DURATION,
+    HTTP_REQUESTS,
+    render_metrics,
+)
 from app.schemas.audit import AuditLogResponse
 from app.schemas.auth import (
     LoginRequest,
@@ -30,13 +38,30 @@ from app.schemas.incident import (
 )
 from app.security import create_access_token, hash_password, verify_password
 from app.services.audit import record_audit_event
+from app.services.observability import query_loki_logs
 from app.settings import settings
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.4.0",
-    description="Tenant-aware AIOps incident management API.",
+    version="0.5.0",
+    description="Tenant-aware AIOps incident management and observability API.",
 )
+
+
+@app.middleware("http")
+async def observe_http_requests(request, call_next):
+    started = time.perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+    finally:
+        route = request.scope.get("route")
+        route_path = getattr(route, "path", "unmatched")
+        labels = (request.method, route_path)
+        HTTP_REQUESTS.labels(*labels, str(status_code)).inc()
+        HTTP_REQUEST_DURATION.labels(*labels).observe(time.perf_counter() - started)
 
 
 @app.get("/health", tags=["health"])
@@ -53,6 +78,39 @@ def readiness(db: Session = Depends(get_db)) -> dict[str, str]:
     except SQLAlchemyError as exc:
         raise HTTPException(status_code=503, detail="Database unavailable") from exc
     return {"status": "ready", "database": "connected"}
+
+
+@app.get("/observability/metrics", tags=["observability"])
+def application_metrics(
+    user: User = Depends(require_roles("admin", "operator")),
+) -> Response:
+    """Expose bounded-cardinality application metrics in Prometheus format."""
+    del user
+    payload, content_type = render_metrics()
+    return Response(content=payload, media_type=content_type)
+
+
+@app.get("/observability/logs", tags=["observability"])
+def application_logs(
+    service: str = Query(
+        min_length=1,
+        max_length=100,
+        pattern=r"^[a-zA-Z0-9_.-]+$",
+    ),
+    since_minutes: int = Query(default=60, ge=1, le=1440),
+    limit: int = Query(default=100, ge=1, le=500),
+    user: User = Depends(require_roles("admin", "operator")),
+) -> dict:
+    """Return only Loki streams tagged with the authenticated tenant ID."""
+    try:
+        logs = query_loki_logs(user.tenant_id, service, since_minutes, limit)
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Log backend unavailable") from exc
+    except (ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(
+            status_code=502, detail="Log backend returned an invalid response"
+        ) from exc
+    return {"items": logs, "count": len(logs)}
 
 
 @app.get("/", tags=["root"])

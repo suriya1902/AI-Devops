@@ -10,18 +10,24 @@ The current service includes:
 - Tenant-local user management and role-based access control.
 - Tenant-scoped incident reads and writes.
 - Tenant-scoped audit events for tenant registration, user creation, and incident changes.
+- Prometheus-format HTTP request count and latency metrics with bounded route labels.
+- Authenticated Loki log queries with a server-generated tenant_id selector.
 - Incident filters, bounded pagination, and readiness/liveness endpoints.
 
 ## Identity and authorization
 
-A tenant is a customer/workspace boundary. Each user belongs to exactly one tenant. The database tenant ID is taken from the authenticated user record, never from a request parameter. Every incident and audit query applies a tenant filter. User management is restricted to tenant admins.
+A tenant is a customer/workspace boundary. Each user belongs to exactly one tenant. The database tenant ID is taken from the authenticated user record, never from a request parameter. Every incident, audit, and Loki log query applies a tenant boundary. User management is restricted to tenant admins.
 
 Roles:
-- **admin:** manage tenant users, read incidents, create/update incidents, view audit events.
-- **operator:** read/create/update incidents and view audit events.
+- **admin:** manage tenant users, read incidents, create/update incidents, view audit events and observability.
+- **operator:** read/create/update incidents, view audit events and observability.
 - **viewer:** read incidents only.
 
 Registration is disabled by default. A controlled bootstrap process can temporarily enable it to create a tenant's first admin, then must disable it again. Production requires a unique JWT signing secret supplied through a secret manager or secure environment injection.
+
+## Observability
+
+The API instruments HTTP request volume and latency and exposes Prometheus text format at an authenticated endpoint. Loki queries are read-only and always include the tenant ID taken from the authenticated database user. Loki streams must carry a tenant_id label matching that UUID. Backend network and authorization controls are still required; labels alone are not a security boundary.
 
 ## Target design
 
