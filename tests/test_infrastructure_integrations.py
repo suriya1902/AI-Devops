@@ -8,6 +8,7 @@ from app.integrations.azure import collect_azure_inventory
 from app.integrations.catalog import PROVIDER_CATALOG
 from app.integrations.docker_swarm import collect_swarm_inventory
 from app.integrations.kubernetes import collect_kubernetes_inventory
+from app.main import app
 from app.schemas.telemetry import InfrastructureInventory
 
 
@@ -65,12 +66,12 @@ def test_kubernetes_rejects_invalid_namespace_and_endpoint():
 
 def test_docker_swarm_inventory_normalizes_services():
     http = FakeHttp({
-        "/nodes": {"items": [{"ID": "n1", "Spec": {"Name": "manager", "Role": "manager"},
-                              "Status": {"State": "ready"}}]},
-        "/services": {"items": [{"ID": "s1", "Spec": {"Name": "api", "Mode": {
-            "Replicated": {"Replicas": 2}}}, "ServiceStatus": {"RunningTasks": 2}}]},
-        "/tasks": {"items": [{"ID": "t1", "Name": "api.1", "ServiceID": "s1",
-                              "Status": {"State": "running"}}]},
+        "/nodes": [{"ID": "n1", "Spec": {"Name": "manager", "Role": "manager"},
+                    "Status": {"State": "ready"}}],
+        "/services": [{"ID": "s1", "Spec": {"Name": "api", "Mode": {
+            "Replicated": {"Replicas": 2}}}, "ServiceStatus": {"RunningTasks": 2}}],
+        "/tasks": [{"ID": "t1", "Name": "api.1", "ServiceID": "s1",
+                    "Status": {"State": "running"}}],
     })
     items = collect_swarm_inventory("https://example.test", client=http)
     assert [item.resource_type for item in items] == ["node", "service", "task"]
@@ -145,3 +146,19 @@ def test_http_adapter_propagates_upstream_failure():
 
     with pytest.raises(httpx.ConnectError):
         collect_swarm_inventory("https://example.test", client=BrokenHttp())
+
+
+
+def test_provider_catalog_requires_authentication(client):
+    response = client.get("/integrations/providers")
+    assert response.status_code == 200
+    providers = response.json()["providers"]
+    assert {item["provider"] for item in providers} == {
+        "kubernetes", "docker_swarm", "aws", "azure"
+    }
+    assert all(item["mode"] == "read_only" for item in providers)
+
+
+def test_provider_catalog_rejects_unauthenticated_request(client):
+    client.headers.pop("Authorization")
+    assert client.get("/integrations/providers").status_code == 401
