@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, "bootstrap/**", "feature/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "feature/**"]
 
 permissions:
   contents: read
@@ -19,8 +19,12 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+        run: python -m pip install -r requirements-dev.txt
+      - name: Check database migrations
+        run: python -m alembic upgrade head
+        env:
+          DATABASE_URL: sqlite:///./ci-migration.db
       - name: Run tests
-        run: python -m pytest
+        run: python -m pytest -v
       - name: Lint
         run: python -m ruff check .
