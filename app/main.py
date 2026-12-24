@@ -1,4 +1,6 @@
 import time
+
+import httpx
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -103,15 +105,10 @@ def application_logs(
     """Return only Loki streams tagged with the authenticated tenant ID."""
     try:
         logs = query_loki_logs(user.tenant_id, service, since_minutes, limit)
-    except (SQLAlchemyError, ValueError, TypeError, KeyError) as exc:
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Log backend unavailable") from exc
+    except (ValueError, TypeError, KeyError) as exc:
         raise HTTPException(status_code=502, detail="Log backend returned an invalid response") from exc
-    except Exception as exc:
-        # Do not expose upstream URLs, response bodies, or credentials to API callers.
-        import httpx
-
-        if isinstance(exc, httpx.HTTPError):
-            raise HTTPException(status_code=502, detail="Log backend unavailable") from exc
-        raise
     return {"items": logs, "count": len(logs)}
 
 
