@@ -25,7 +25,7 @@ def validate_base_url(value: str) -> str:
 
 def get_json(
     client: httpx.Client, base_url: str, path: str, token: str | None = None
-) -> dict[str, Any]:
+) -> dict[str, Any] | list[Any]:
     headers = {"Accept": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -36,7 +36,7 @@ def get_json(
     )
     response.raise_for_status()
     payload = response.json()
-    if not isinstance(payload, dict):
+    if not isinstance(payload, (dict, list)):
         raise ValueError("Infrastructure API returned an invalid payload")
     return payload
 
