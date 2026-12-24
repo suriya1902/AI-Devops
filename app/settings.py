@@ -30,3 +30,6 @@ class Settings(BaseSettings):
         ):
             raise ValueError("Production requires a custom JWT_SECRET of at least 32 characters")
         return self
+
+
+settings = Settings()
