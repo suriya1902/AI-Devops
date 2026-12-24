@@ -1,9 +1,8 @@
 import time
-
-import httpx
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.responses import Response
 from sqlalchemy import Select, func, select, text
@@ -108,7 +107,9 @@ def application_logs(
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail="Log backend unavailable") from exc
     except (ValueError, TypeError, KeyError) as exc:
-        raise HTTPException(status_code=502, detail="Log backend returned an invalid response") from exc
+        raise HTTPException(
+            status_code=502, detail="Log backend returned an invalid response"
+        ) from exc
     return {"items": logs, "count": len(logs)}
 
 
