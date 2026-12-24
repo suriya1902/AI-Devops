@@ -13,7 +13,13 @@ from app.models.incident import Incident
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.schemas.audit import AuditLogResponse
-from app.schemas.auth import LoginRequest, RegistrationRequest, TokenResponse, UserCreate, UserResponse
+from app.schemas.auth import (
+    LoginRequest,
+    RegistrationRequest,
+    TokenResponse,
+    UserCreate,
+    UserResponse,
+)
 from app.schemas.incident import (
     IncidentCreate,
     IncidentListResponse,
@@ -97,7 +103,10 @@ def register_tenant_admin(
 def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
     email = payload.email.strip().lower()
     user = db.scalar(select(User).where(User.email == email))
-    if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
+    valid_password = user is not None and verify_password(
+        payload.password, user.password_hash
+    )
+    if user is None or not user.is_active or not valid_password:
         raise HTTPException(
             status_code=401,
             detail="Invalid email or password",
@@ -182,7 +191,11 @@ def create_incident(
     )
     db.add(incident)
     record_audit_event(
-        db, user, "incident.created", "incident", str(incident.id),
+        db,
+        user,
+        "incident.created",
+        "incident",
+        str(incident.id),
         {"severity": incident.severity, "service": incident.service},
     )
     db.commit()
@@ -269,7 +282,11 @@ def update_incident(
         setattr(incident, field, value)
     incident.updated_at = datetime.now(UTC)
     record_audit_event(
-        db, user, "incident.updated", "incident", str(incident.id),
+        db,
+        user,
+        "incident.updated",
+        "incident",
+        str(incident.id),
         {"changed_fields": sorted(changes)},
     )
     db.commit()
