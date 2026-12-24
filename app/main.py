@@ -10,8 +10,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.integrations.catalog import PROVIDER_CATALOG
 from app.dependencies import get_current_user, require_roles
+from app.integrations.catalog import PROVIDER_CATALOG
 from app.models.audit_log import AuditLog
 from app.models.incident import Incident
 from app.models.tenant import Tenant
