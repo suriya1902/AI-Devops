@@ -6,6 +6,10 @@ class Settings(BaseSettings):
     app_env: str = "development"
     log_level: str = "INFO"
     database_url: str = "sqlite:///./aiops.db"
+    jwt_secret: str = "local-development-only-change-this-secret"
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 30
+    allow_registration: bool = False
     ollama_base_url: str = "http://ollama:11434"
     ollama_model: str = "qwen3:4b"
     prometheus_url: str = "http://prometheus:9090"
