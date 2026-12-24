@@ -18,6 +18,11 @@ TestingSessionLocal = sessionmaker(bind=test_engine, autoflush=False, expire_on_
 
 
 @pytest.fixture()
+def session_factory():
+    return TestingSessionLocal
+
+
+@pytest.fixture()
 def client(monkeypatch):
     Base.metadata.create_all(bind=test_engine)
     monkeypatch.setattr(settings, "allow_registration", True)
