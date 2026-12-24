@@ -7,9 +7,7 @@ from app.integrations.aws import collect_aws_inventory
 from app.integrations.azure import collect_azure_inventory
 from app.integrations.catalog import PROVIDER_CATALOG
 from app.integrations.docker_swarm import collect_swarm_inventory
-from app.integrations.kubernetes import collect_kubernetes_inventory
-from app.main import app
-from app.schemas.telemetry import InfrastructureInventory
+from app.integrations.kubernetes import collect_kubernetes_inventoryfrom app.schemas.telemetry import InfrastructureInventory
 
 
 class FakeResponse:
