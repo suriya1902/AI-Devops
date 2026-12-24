@@ -5,12 +5,15 @@ Build a personal, Kubernetes-first, multi-tenant AIOps platform. Keep integratio
 ## Implemented foundation
 
 - FastAPI health, readiness, and root endpoints.
-- Incident create, list, retrieve, and partial-update API.
-- SQLAlchemy persistence with SQLite for local fallback and PostgreSQL for Compose/shared environments.
-- Alembic migration for the incident table.
-- Incident filters and pagination.
+- Persistent incident create, list, retrieve, filter, paginate, and partial-update API.
+- SQLAlchemy models and Alembic migrations for tenants, users, incidents, and audit logs.
+- JWT bearer authentication and Argon2 password hashing.
+- Controlled tenant bootstrap; public registration is disabled by default.
+- Tenant-local user management with admin, operator, and viewer roles.
+- Tenant-scoped incident and audit-log queries.
+- Audit events for tenant registration, user creation, and incident changes.
 - Automated API tests using an isolated SQLite database.
 
 ## Important limitations
 
-Authentication, tenant isolation, audit history, rate limiting, and production database operations are not yet implemented. Do not expose this API publicly with real customer data until those controls are added. The observability integrations, AI inference, agent orchestration, and remediation workflows are not implemented.
+The identity layer is a development foundation, not a completed production identity platform. Rate limiting, HTTPS enforcement, managed secret storage, token refresh/revocation, email verification, account recovery, and security monitoring remain to be implemented. The observability integrations, AI inference, agent orchestration, and remediation workflows are not implemented. Never connect customer environments or customer data before a security and deployment review.
