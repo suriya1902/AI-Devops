@@ -5,10 +5,13 @@ A Kubernetes-first AIOps platform for investigating infrastructure incidents acr
 ## Current implementation
 
 - FastAPI incident API with create, list, retrieve, and partial-update operations.
-- PostgreSQL persistence through SQLAlchemy.
-- Alembic-managed database schema migrations.
-- Incident filtering by severity, status, and service, with pagination.
-- Automated API tests using an isolated SQLite test database.
+- PostgreSQL persistence through SQLAlchemy and Alembic migrations.
+- JWT bearer authentication with Argon2 password hashing.
+- Tenant-scoped incident data and tenant-local user management.
+- Role-based access: admins manage users; admins and operators write incidents; all authenticated roles can read incidents.
+- Tenant-scoped audit records for tenant registration, user creation, and incident changes.
+- Incident filtering and pagination.
+- Automated API tests using an isolated SQLite database.
 - Docker Compose development stack with PostgreSQL and optional Ollama.
 
 The platform does not yet query cloud infrastructure, analyze telemetry, or execute remediation. Integrations are planned and will remain read-only by default.
@@ -19,6 +22,7 @@ Docker Engine and Docker Compose are required.
 
 ```bash
 cp .env.example .env
+# Replace JWT_SECRET with a unique random value before starting.
 docker compose up --build
 ```
 
@@ -30,19 +34,13 @@ The API container applies Alembic migrations before starting. PostgreSQL data is
 
 ## Quick start: Python / Codespaces
 
-Python 3.11+ and a reachable PostgreSQL instance are required for persistent local use. Install dependencies:
+Install dependencies:
 
 ```bash
 python -m pip install -r requirements-dev.txt
 ```
 
-For a local SQLite development database, leave `DATABASE_URL` unset. The default is `sqlite:///./aiops.db`.
-
-For PostgreSQL, set `DATABASE_URL` to a SQLAlchemy URL, for example:
-
-```bash
-export DATABASE_URL='postgresql+psycopg://USER:PASSWORD@HOST:5432/DATABASE'
-```
+The default database is local SQLite. Set `DATABASE_URL` to use PostgreSQL. For production, configure a unique `JWT_SECRET` of at least 32 characters and set `APP_ENV=production`. Never use the example or development secret in a shared environment.
 
 Run migrations and start the API:
 
@@ -60,18 +58,48 @@ python -m ruff check .
 
 Tests use a temporary in-memory SQLite database and do not need a running PostgreSQL server.
 
-## Incident API
+## Authentication and tenant bootstrap
+
+Tenant registration is disabled by default. For a local-only first-time bootstrap, set `ALLOW_REGISTRATION=true`, restart the API, then call:
+
+```http
+POST /auth/register
+Content-Type: application/json
+
+{
+  "tenant_name": "Example Team",
+  "email": "admin@example.com",
+  "password": "Use-a-unique-password-123!"
+}
+```
+
+The first user is created as the tenant administrator. Immediately set `ALLOW_REGISTRATION=false` again after creating the initial tenant. Do not leave public tenant registration enabled.
+
+Obtain a bearer token:
+
+```http
+POST /auth/token
+Content-Type: application/json
+
+{
+  "email": "admin@example.com",
+  "password": "Use-a-unique-password-123!"
+}
+```
+
+Send the returned token as `Authorization: Bearer <access_token>`. Tokens expire after 30 minutes by default. `GET /auth/me` returns the authenticated user.
+
+Tenant admins can create tenant-local operator or viewer users using `POST /users` and list them using `GET /users`. Admins and operators can create/update incidents and view tenant audit logs. All authenticated roles can read incidents.
+
+## API endpoints
 
 - `POST /incidents` — create an incident.
 - `GET /incidents` — list incidents; supports `severity`, `status`, `service`, `limit`, and `offset`.
-- `GET /incidents/{incident_id}` — retrieve one incident.
-- `PATCH /incidents/{incident_id}` — update title, description, severity, service, or status.
+- `GET /incidents/{incident_id}` — retrieve a tenant-owned incident.
+- `PATCH /incidents/{incident_id}` — update a tenant-owned incident.
+- `GET /audit-logs` — view tenant-scoped audit events (admin/operator).
+- `POST /users`, `GET /users` — tenant user management (admin only).
 
-Allowed severity values: `low`, `medium`, `high`, `critical`.  
-Allowed status values: `open`, `acknowledged`, `investigating`, `resolved`, `closed`.
+## Security limitations
 
-## Security
-
-Never commit credentials, kubeconfigs, production endpoints, client logs, or customer data. The Compose database password is for local development only. Use managed secrets and restricted database credentials outside local environments. Integrations default to read-only. Keep tenant data isolated. Treat telemetry as untrusted input. Require human approval for state-changing operations.
-
-See AGENTS.md and docs/ for project guidance.
+This is a development security foundation, not a completed production identity platform. Add rate limiting, HTTPS, secret-manager integration, secure token revocation/refresh, email verification, account recovery, stronger admin provisioning, and security monitoring before production use. Never commit credentials, kubeconfigs, production endpoints, client logs, or customer data. Require human approval for state-changing infrastructure operations.
