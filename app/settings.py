@@ -1,3 +1,4 @@
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,5 +22,11 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-
-settings = Settings()
+    @model_validator(mode="after")
+    def validate_production_secret(self):
+        if self.app_env.lower() == "production" and (
+            self.jwt_secret == "local-development-only-change-this-secret"
+            or len(self.jwt_secret) < 32
+        ):
+            raise ValueError("Production requires a custom JWT_SECRET of at least 32 characters")
+        return self
