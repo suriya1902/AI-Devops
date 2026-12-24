@@ -1,7 +1,6 @@
 from sqlalchemy import select
 
 from app.models.user import User
-from conftest import TestingSessionLocal
 
 
 def register_tenant(client, name, email):
@@ -87,8 +86,8 @@ def test_tenant_cannot_read_or_update_another_tenants_incident(client):
     assert update.status_code == 404
 
 
-def test_viewer_can_read_but_cannot_create_or_update_incidents(client):
-    with TestingSessionLocal() as db:
+def test_viewer_can_read_but_cannot_create_or_update_incidents(client, session_factory):
+    with session_factory() as db:
         viewer = db.scalar(select(User).where(User.email == "admin@example.test"))
         viewer.role = "viewer"
         db.commit()
