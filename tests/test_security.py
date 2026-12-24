@@ -1,7 +1,7 @@
 from sqlalchemy import select
 
 from app.models.user import User
-from tests.conftest import TestingSessionLocal
+from conftest import TestingSessionLocal
 
 
 def register_tenant(client, name, email):
@@ -70,6 +70,7 @@ def test_tenant_cannot_read_or_update_another_tenants_incident(client):
             "service": "api",
         },
     )
+    assert created.status_code == 201
     incident_id = created.json()["id"]
     other_headers = register_tenant(client, "Other Tenant", "other@example.test")
 
@@ -110,6 +111,25 @@ def test_viewer_can_read_but_cannot_create_or_update_incidents(client):
     assert listing.status_code == 200
 
 
+def test_admin_can_create_and_list_users_in_own_tenant(client):
+    created = client.post(
+        "/users",
+        json={
+            "email": "operator@example.test",
+            "password": "OperatorPassword123!",
+            "role": "operator",
+        },
+    )
+    assert created.status_code == 201
+    assert created.json()["role"] == "operator"
+    users = client.get("/users")
+    assert users.status_code == 200
+    assert {item["email"] for item in users.json()} == {
+        "admin@example.test",
+        "operator@example.test",
+    }
+
+
 def test_incident_changes_are_audited_and_tenant_scoped(client):
     created = client.post(
         "/incidents",
@@ -121,6 +141,7 @@ def test_incident_changes_are_audited_and_tenant_scoped(client):
             "service": "api",
         },
     )
+    assert created.status_code == 201
     incident_id = created.json()["id"]
     client.patch(f"/incidents/{incident_id}", json={"status": "acknowledged"})
     logs = client.get("/audit-logs")
