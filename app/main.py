@@ -13,12 +13,7 @@ from app.models.incident import Incident
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.schemas.audit import AuditLogResponse
-from app.schemas.auth import (
-    LoginRequest,
-    RegistrationRequest,
-    TokenResponse,
-    UserResponse,
-)
+from app.schemas.auth import LoginRequest, RegistrationRequest, TokenResponse, UserCreate, UserResponse
 from app.schemas.incident import (
     IncidentCreate,
     IncidentListResponse,
@@ -88,14 +83,7 @@ def register_tenant_admin(
         created_at=now,
     )
     db.add_all([tenant, user])
-    record_audit_event(
-        db,
-        user,
-        "tenant.registered",
-        "tenant",
-        str(tenant.id),
-        {"tenant_name": tenant.name},
-    )
+    record_audit_event(db, user, "tenant.registered", "tenant", str(tenant.id))
     try:
         db.commit()
     except IntegrityError as exc:
@@ -125,6 +113,47 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
 @app.get("/auth/me", response_model=UserResponse, tags=["authentication"])
 def who_am_i(user: User = Depends(get_current_user)) -> User:
     return user
+
+
+@app.post("/users", response_model=UserResponse, status_code=201, tags=["users"])
+def create_tenant_user(
+    payload: UserCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("admin")),
+) -> User:
+    email = payload.email.strip().lower()
+    if db.scalar(select(User.id).where(User.email == email)) is not None:
+        raise HTTPException(status_code=409, detail="Email is already registered")
+    user = User(
+        id=uuid4(),
+        tenant_id=actor.tenant_id,
+        email=email,
+        password_hash=hash_password(payload.password),
+        role=payload.role,
+        is_active=True,
+        created_at=datetime.now(UTC),
+    )
+    db.add(user)
+    record_audit_event(db, actor, "user.created", "user", str(user.id), {"role": user.role})
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Email is already registered") from exc
+    db.refresh(user)
+    return user
+
+
+@app.get("/users", response_model=list[UserResponse], tags=["users"])
+def list_tenant_users(
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("admin")),
+) -> list[User]:
+    return list(
+        db.scalars(
+            select(User).where(User.tenant_id == actor.tenant_id).order_by(User.created_at)
+        ).all()
+    )
 
 
 @app.post(
